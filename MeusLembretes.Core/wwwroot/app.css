@@ -246,6 +246,8 @@ textarea.input { resize: vertical; font: inherit; }
 .switch.on span { transform: translateX(20px); background: var(--on); }
 
 /* Formulário */
+.form { display: flex; flex-direction: column; gap: .9rem; }
+.form .input { background: var(--panel-2); }
 .form h2 { margin: 0; }
 .intervalo { display: flex; align-items: center; gap: .6rem; }
 .intervalo-num { width: 5.5rem; flex: none; font-size: 1.2rem; font-weight: 700; text-align: center; }
@@ -263,7 +265,7 @@ textarea.input { resize: vertical; font: inherit; }
     border: 1px solid var(--border); border-radius: 8px; padding: .5rem 0;
 }
 .dia.active { background: var(--accent); border-color: var(--accent); color: #0d0f1a; font-weight: 600; }
-.input.hora { width: 7rem; flex: none; }
+.input.hora { width: 8.75rem; flex: none; }
 
 .previa h2 { margin-bottom: .5rem; }
 .previa-lista { list-style: none; margin: 0 0 .5rem; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }

@@ -7,7 +7,7 @@ namespace MeusLembretes.Mobile;
 /// atualizar o app e quando a hora ou o fuso mudam.
 /// </summary>
 [BroadcastReceiver(Enabled = true, Exported = true)]
-[IntentFilter(new[] { Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced, Intent.ActionTimeChanged, Intent.ActionTimezoneChanged })]
+[Android.App.IntentFilter(new[] { Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced, Intent.ActionTimeChanged, Intent.ActionTimezoneChanged })]
 public class BootReceiver : BroadcastReceiver
 {
     public override void OnReceive(Context? context, Intent? intent)

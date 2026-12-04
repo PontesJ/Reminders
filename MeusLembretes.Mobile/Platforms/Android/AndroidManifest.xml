@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+	<!-- Mostrar as notificações (Android 13+ pergunta na primeira vez) -->
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+	<uses-permission android:name="android.permission.VIBRATE" />
+	<!-- Avisar no horário exato. USE_EXACT_ALARM é liberado direto para apps de lembrete (Android 13+);
+	     SCHEDULE_EXACT_ALARM cobre o Android 12. -->
+	<uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+	<!-- Reagendar os alarmes depois de reiniciar o celular -->
+	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+	<!-- Botão "Ajustar" da bateria: abre o diálogo para tirar o app da otimização -->
+	<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+	<!-- allowBackup=false: o backup dos lembretes é pelo Exportar/Importar do app.
+	     Sem permissão de internet: o app não acessa nada fora do celular. -->
+	<application android:allowBackup="false" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true"></application>
+</manifest>

@@ -1,0 +1,100 @@
+@page "/"
+@implements IDisposable
+@inject LembreteStore Store
+@inject INotificador Notificador
+
+<PageTitle>Lembretes</PageTitle>
+
+@if (!status.Notificacoes)
+{
+    <div class="alert banner">
+        <span>As notificações do app estão bloqueadas: os lembretes não vão aparecer.</span>
+        <button class="btn btn-primary" @onclick="PermitirNotificacoes">Permitir</button>
+    </div>
+}
+else if (!status.SemRestricaoBateria && itens.Any(x => x.Ativo))
+{
+    <div class="alert banner">
+        <span>Para os avisos não atrasarem, deixe a bateria do app sem restrições.</span>
+        <button class="btn" @onclick="Notificador.PedirSemRestricaoBateria">Ajustar</button>
+    </div>
+}
+
+@if (itens.Count == 0)
+{
+    <div class="empty">
+        <p>Nenhum lembrete ainda.</p>
+        <p class="muted small">Crie um lembrete e escolha de quanto em quanto tempo ele avisa
+            (ex.: beber água a cada 1 h, das 08:00 às 22:00).</p>
+        <a href="novo" class="btn btn-primary">+ Novo lembrete</a>
+    </div>
+}
+else
+{
+    <ul class="lembretes">
+        @foreach (var l in itens)
+        {
+            var item = l;
+            var prox = Agenda.Proximo(l, agora);
+            <li class="@(l.Ativo ? "" : "off")">
+                <a class="lembrete" href="lembrete/@l.Id">
+                    <span class="lembrete-titulo">@l.Titulo</span>
+                    <span class="muted small">@Agenda.Descrever(l)</span>
+                    <span class="small proximo @(prox is null ? "muted" : "")">
+                        @if (!l.Ativo) { <text>Desligado</text> }
+                        else if (prox is DateTime t) { <text>Próximo: @Agenda.Quando(t, agora)</text> }
+                        else { <text>Encerrado (sem mais avisos)</text> }
+                    </span>
+                </a>
+                <button class="switch @(l.Ativo ? "on" : "")" title="@(l.Ativo ? "Desligar" : "Ligar")"
+                        @onclick="() => Alternar(item)"><span></span></button>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private List<Lembrete> itens = [];
+    private StatusPermissoes status = new(true, true, true);
+    private DateTime agora = DateTime.Now;
+    private Timer? timer;
+
+    protected override void OnInitialized()
+    {
+        Carregar();
+        LembreteStore.Alterado += OnAlterado;
+        // Atualiza o "Próximo" e o estado das permissões enquanto a tela está aberta.
+        timer = new Timer(_ => InvokeAsync(() => { Carregar(); StateHasChanged(); }), null, 20_000, 20_000);
+    }
+
+    private void Carregar()
+    {
+        agora = DateTime.Now;
+        itens = Store.GetAll();
+        status = Notificador.Status();
+    }
+
+    private void Alternar(Lembrete l)
+    {
+        l.Ativo = !l.Ativo;
+        Store.SetAtivo(l.Id, l.Ativo);
+        if (l.Ativo) Notificador.Agendar(l);
+        else Notificador.Cancelar(l.Id);
+        Carregar();
+    }
+
+    private async Task PermitirNotificacoes()
+    {
+        if (!await Notificador.PedirPermissaoNotificacaoAsync())
+            Notificador.AbrirConfiguracoes();   // já negou antes: o Android não pergunta de novo
+        Carregar();
+    }
+
+    private void OnAlterado() => _ = InvokeAsync(() => { Carregar(); StateHasChanged(); });
+
+    public void Dispose()
+    {
+        LembreteStore.Alterado -= OnAlterado;
+        timer?.Dispose();
+    }
+}

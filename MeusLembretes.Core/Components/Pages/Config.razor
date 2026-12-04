@@ -1,0 +1,152 @@
+@page "/config"
+@inject IFileExchange Files
+@inject LembreteStore Store
+@inject INotificador Notificador
+
+<a href="" class="back">← Voltar</a>
+<h1>Configurações</h1>
+
+<section class="panel">
+    <h2>Permissões</h2>
+    <p class="muted small">
+        Pra os lembretes chegarem na hora mesmo com o celular parado, o app precisa das três abaixo.
+    </p>
+    <ul class="perms">
+        <li>
+            <span class="perm-info">
+                <span>@Icone(status.Notificacoes) Notificações</span>
+                <span class="muted small">Sem isso nada aparece.</span>
+            </span>
+            @if (!status.Notificacoes)
+            {
+                <button class="btn btn-primary" @onclick="PermitirNotificacoes">Permitir</button>
+            }
+        </li>
+        <li>
+            <span class="perm-info">
+                <span>@Icone(status.SemRestricaoBateria) Bateria sem restrições</span>
+                <span class="muted small">A Samsung atrasa ou corta avisos de apps "otimizados".</span>
+            </span>
+            @if (!status.SemRestricaoBateria)
+            {
+                <button class="btn btn-primary" @onclick="Bateria">Ajustar</button>
+            }
+        </li>
+        <li>
+            <span class="perm-info">
+                <span>@Icone(status.AlarmeExato) Alarmes no horário exato</span>
+                <span class="muted small">Sem isso os avisos podem atrasar alguns minutos.</span>
+            </span>
+            @if (!status.AlarmeExato)
+            {
+                <button class="btn" @onclick="Notificador.AbrirConfiguracoes">Abrir</button>
+            }
+        </li>
+    </ul>
+    <div class="row">
+        <button class="btn" @onclick="Notificador.AbrirConfiguracoes">Configurações do app no Android</button>
+        <button class="btn" @onclick="Atualizar">Atualizar</button>
+    </div>
+</section>
+
+<section class="panel">
+    <h2>Backup</h2>
+    <p class="muted small">
+        Os lembretes ficam só neste celular. Exporte de vez em quando e salve no Drive
+        (ou onde preferir) pra não perder nada se trocar de aparelho.
+    </p>
+
+    @if (backupMsg is not null)
+    {
+        <p class="@(backupError ? "alert" : "ok")">@backupMsg</p>
+    }
+
+    <div class="row">
+        <button class="btn btn-primary" @onclick="Export" disabled="@busy">Exportar (@Store.Count lembretes)</button>
+        <button class="btn" @onclick="PickImport" disabled="@busy">Importar backup</button>
+    </div>
+
+    @if (pendingImport is not null)
+    {
+        <div class="confirm">
+            <p>
+                O arquivo tem <strong>@pendingImport.Count lembrete(s)</strong>.
+                Importar vai <strong>substituir</strong> os @Store.Count lembrete(s) atuais.
+                (Os atuais ficam guardados numa cópia de segurança dentro do app.)
+            </p>
+            <div class="row">
+                <button class="btn btn-primary" @onclick="ConfirmImport">Substituir</button>
+                <button class="btn" @onclick="() => pendingImport = null">Cancelar</button>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private StatusPermissoes status = new(true, true, true);
+    private bool busy;
+    private string? backupMsg;
+    private bool backupError;
+    private List<Lembrete>? pendingImport;
+
+    protected override void OnInitialized() => Atualizar();
+
+    private void Atualizar() => status = Notificador.Status();
+
+    private static string Icone(bool ok) => ok ? "✅" : "⚠️";
+
+    private async Task PermitirNotificacoes()
+    {
+        if (!await Notificador.PedirPermissaoNotificacaoAsync())
+            Notificador.AbrirConfiguracoes();   // já negou antes: o Android não pergunta de novo
+        Atualizar();
+    }
+
+    private void Bateria()
+    {
+        Notificador.PedirSemRestricaoBateria();
+        // A resposta vem num diálogo do Android; o "Atualizar" confere depois.
+    }
+
+    // ---------- Backup ----------
+
+    private async Task Export()
+    {
+        await RunBackup(async () =>
+        {
+            var name = $"lembretes-backup-{DateTime.Now:yyyy-MM-dd}.json";
+            await Files.ShareTextFileAsync(name, Store.ExportJson());
+        });
+    }
+
+    private async Task PickImport()
+    {
+        pendingImport = null;
+        await RunBackup(async () =>
+        {
+            var arq = await Files.PickFileAsync("Escolha o backup (.json)");
+            if (arq is null) return;   // cancelou
+            pendingImport = LembreteStore.ParseBackup(System.Text.Encoding.UTF8.GetString(arq.Conteudo));
+        });
+    }
+
+    private void ConfirmImport()
+    {
+        if (pendingImport is null) return;
+        foreach (var l in Store.GetAll()) Notificador.Cancelar(l.Id);
+        Store.ReplaceAll(pendingImport);
+        foreach (var l in Store.GetAll()) Notificador.Agendar(l);
+        backupMsg = $"{pendingImport.Count} lembrete(s) importado(s).";
+        backupError = false;
+        pendingImport = null;
+    }
+
+    private async Task RunBackup(Func<Task> action)
+    {
+        backupMsg = null;
+        busy = true;
+        try { await action(); }
+        catch (Exception ex) { backupMsg = ex.Message; backupError = true; }
+        finally { busy = false; }
+    }
+}

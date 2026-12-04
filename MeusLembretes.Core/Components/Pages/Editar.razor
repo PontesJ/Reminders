@@ -1,0 +1,295 @@
+@page "/novo"
+@page "/lembrete/{Id:guid}"
+@inject LembreteStore Store
+@inject INotificador Notificador
+@inject NavigationManager Nav
+
+@if (item is null)
+{
+    <p>Lembrete não encontrado. <a href="">Voltar</a></p>
+    return;
+}
+
+<PageTitle>@(novo ? "Novo lembrete" : "Editar lembrete")</PageTitle>
+
+<a href="" class="back">← Voltar</a>
+<h1>@(novo ? "Novo lembrete" : "Editar lembrete")</h1>
+
+<section class="panel form">
+    <div class="field">
+        <label>Lembrete</label>
+        <input class="input" placeholder="Ex.: Beber água, Alongar, Tomar remédio" @bind="item.Titulo" @bind:event="oninput" @bind:after="MarkDirty" />
+    </div>
+    <div class="field">
+        <label>Mensagem (opcional)</label>
+        <textarea class="input" rows="2" placeholder="Texto que aparece na notificação" @bind="item.Mensagem" @bind:event="oninput" @bind:after="MarkDirty"></textarea>
+    </div>
+</section>
+
+<section class="panel form">
+    <h2>De quanto em quanto tempo</h2>
+    <div class="intervalo">
+        <span class="muted">A cada</span>
+        <input class="input intervalo-num" type="number" inputmode="numeric" min="1" max="999"
+               @bind="intervalo" @bind:event="oninput" @bind:after="MarkDirty" />
+        <div class="segmented">
+            <button class="@(item.Unidade == UnidadeIntervalo.Minutos ? "active" : "")" @onclick="() => SetUnidade(UnidadeIntervalo.Minutos)">min</button>
+            <button class="@(item.Unidade == UnidadeIntervalo.Horas ? "active" : "")" @onclick="() => SetUnidade(UnidadeIntervalo.Horas)">horas</button>
+        </div>
+    </div>
+    <div class="chips">
+        @foreach (var (n, u, txt) in Atalhos)
+        {
+            var (nn, uu) = (n, u);
+            <button class="chip @(intervalo == nn && item.Unidade == uu ? "active" : "")" @onclick="() => SetAtalho(nn, uu)">@txt</button>
+        }
+    </div>
+</section>
+
+<section class="panel form">
+    <h2>Quando fica avisando</h2>
+    <div class="segmented wide">
+        <button class="@(!item.UsarJanela ? "active" : "")" @onclick="() => SetJanela(false)">O dia todo</button>
+        <button class="@(item.UsarJanela ? "active" : "")" @onclick="() => SetJanela(true)">Só num horário</button>
+    </div>
+    @if (item.UsarJanela)
+    {
+        <div class="row">
+            <div class="field">
+                <label>Das</label>
+                <input class="input" type="time" @bind="horaInicio" @bind:after="MarkDirty" />
+            </div>
+            <div class="field">
+                <label>Até</label>
+                <input class="input" type="time" @bind="horaFim" @bind:after="MarkDirty" />
+            </div>
+        </div>
+        @if (horaFim <= horaInicio)
+        {
+            <p class="muted small">Passa da meia-noite: avisa das @horaInicio.ToString("HH:mm") até as @horaFim.ToString("HH:mm") do dia seguinte.</p>
+        }
+    }
+
+    <div class="field">
+        <label>Dias</label>
+        <div class="dias">
+            @foreach (var d in OrdemDias)
+            {
+                var dd = d;
+                <button class="dia @(item.Dias.Contains(dd) ? "active" : "")" @onclick="() => ToggleDia(dd)">@Agenda.DiasCurtos[(int)dd]</button>
+            }
+        </div>
+        <div class="chips">
+            <button class="chip" @onclick="() => SetDias(OrdemDias)">Todos</button>
+            <button class="chip" @onclick="() => SetDias(OrdemDias[..5])">Seg a Sex</button>
+            <button class="chip" @onclick="() => SetDias(OrdemDias[5..])">Fim de semana</button>
+        </div>
+    </div>
+</section>
+
+<section class="panel form">
+    <h2>Período</h2>
+    <div class="field">
+        <label>Começa</label>
+        <div class="row nomargin">
+            <div class="grow"><DateInput @bind-Value="inicioData" @bind-Value:after="MarkDirty" /></div>
+            <input class="input hora" type="time" @bind="inicioHora" @bind:after="MarkDirty" />
+        </div>
+    </div>
+    <div class="field">
+        <label>Termina</label>
+        <div class="segmented wide">
+            <button class="@(!temFim ? "active" : "")" @onclick="() => SetFim(false)">Nunca</button>
+            <button class="@(temFim ? "active" : "")" @onclick="() => SetFim(true)">Em uma data</button>
+        </div>
+        @if (temFim)
+        {
+            <div class="row nomargin">
+                <div class="grow"><DateInput @bind-Value="fimData" @bind-Value:after="MarkDirty" /></div>
+                <input class="input hora" type="time" @bind="fimHora" @bind:after="MarkDirty" />
+            </div>
+        }
+    </div>
+</section>
+
+@{ var (previa, erroPrevia) = Montar(); }
+<section class="panel previa">
+    <h2>Próximos avisos</h2>
+    @if (erroPrevia is not null)
+    {
+        <p class="muted small">@erroPrevia</p>
+    }
+    else
+    {
+        var agora = DateTime.Now;
+        var proximos = Agenda.Proximos(previa!, agora, 6);
+        if (proximos.Count == 0)
+        {
+            <p class="muted small">Com essas opções nenhum aviso vai acontecer.</p>
+        }
+        else
+        {
+            <ul class="previa-lista">
+                @foreach (var t in proximos)
+                {
+                    <li>@Agenda.Quando(t, agora)</li>
+                }
+            </ul>
+            <p class="muted small">@Agenda.Descrever(previa!)</p>
+        }
+    }
+</section>
+
+@if (!item.Ativo && !novo)
+{
+    <p class="muted small">Este lembrete está desligado. Ao salvar ele continua desligado; ligue na lista.</p>
+}
+@if (erro is not null)
+{
+    <p class="alert">@erro</p>
+}
+@if (msg is not null)
+{
+    <p class="ok">@msg</p>
+}
+
+<div class="savebar @(dirty ? "show" : "")">
+    @if (!novo)
+    {
+        <button class="btn btn-danger-ghost" @onclick="Excluir">@(confirmDelete ? "Confirmar exclusão" : "Excluir")</button>
+    }
+    <span class="grow"></span>
+    <button class="btn" @onclick="Testar" title="Mostra a notificação agora">Testar</button>
+    <button class="btn btn-primary" @onclick="Salvar">Salvar</button>
+</div>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    // Segunda a domingo.
+    private static readonly DayOfWeek[] OrdemDias =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+
+    private static readonly (int, UnidadeIntervalo, string)[] Atalhos =
+    [
+        (15, UnidadeIntervalo.Minutos, "15 min"),
+        (30, UnidadeIntervalo.Minutos, "30 min"),
+        (1, UnidadeIntervalo.Horas, "1 h"),
+        (2, UnidadeIntervalo.Horas, "2 h"),
+        (4, UnidadeIntervalo.Horas, "4 h"),
+    ];
+
+    private Lembrete? item;
+    private bool novo;
+    private int? intervalo;
+    private TimeOnly horaInicio, horaFim, inicioHora, fimHora;
+    private DateOnly? inicioData, fimData;
+    private bool temFim;
+    private bool dirty, confirmDelete;
+    private string? erro, msg;
+
+    protected override void OnParametersSet()
+    {
+        novo = Id is null;
+        item = Id is Guid id ? Store.Get(id) : new Lembrete();
+        if (item is null) return;
+
+        intervalo = item.Intervalo;
+        horaInicio = item.HoraInicio;
+        horaFim = item.HoraFim;
+        inicioData = DateOnly.FromDateTime(item.Inicio);
+        inicioHora = TimeOnly.FromDateTime(item.Inicio);
+        temFim = item.Fim is not null;
+        var fim = item.Fim ?? DateTime.Today.AddDays(7).AddHours(22);
+        fimData = DateOnly.FromDateTime(fim);
+        fimHora = TimeOnly.FromDateTime(fim);
+    }
+
+    private void MarkDirty() { dirty = true; erro = null; msg = null; confirmDelete = false; }
+
+    private void SetUnidade(UnidadeIntervalo u) { item!.Unidade = u; MarkDirty(); }
+    private void SetAtalho(int n, UnidadeIntervalo u) { intervalo = n; item!.Unidade = u; MarkDirty(); }
+    private void SetJanela(bool v) { item!.UsarJanela = v; MarkDirty(); }
+    private void SetFim(bool v) { temFim = v; MarkDirty(); }
+
+    private void ToggleDia(DayOfWeek d)
+    {
+        if (!item!.Dias.Remove(d)) item.Dias.Add(d);
+        MarkDirty();
+    }
+
+    private void SetDias(IEnumerable<DayOfWeek> dias) { item!.Dias = dias.ToList(); MarkDirty(); }
+
+    /// <summary>Monta o lembrete com o que está na tela. Devolve (lembrete, null) ou (null, erro).</summary>
+    private (Lembrete?, string?) Montar()
+    {
+        if (intervalo is not int n || n < 1) return (null, "Preencha de quanto em quanto tempo (1 ou mais).");
+        if (item!.Dias.Count == 0) return (null, "Marque pelo menos um dia.");
+        if (inicioData is not DateOnly di) return (null, "Preencha a data de início (DD/MM/AAAA).");
+        DateTime? fim = null;
+        if (temFim)
+        {
+            if (fimData is not DateOnly df) return (null, "Preencha a data de término (DD/MM/AAAA).");
+            fim = df.ToDateTime(fimHora);
+            if (fim <= di.ToDateTime(inicioHora)) return (null, "O término precisa ser depois do início.");
+        }
+
+        return (new Lembrete
+        {
+            Id = item.Id,
+            Titulo = item.Titulo.Trim(),
+            Mensagem = item.Mensagem.Trim(),
+            Ativo = novo || item.Ativo,
+            Intervalo = n,
+            Unidade = item.Unidade,
+            UsarJanela = item.UsarJanela,
+            HoraInicio = horaInicio,
+            HoraFim = horaFim,
+            Dias = item.Dias.Distinct().OrderBy(d => ((int)d + 6) % 7).ToList(),
+            Inicio = di.ToDateTime(inicioHora),
+            Fim = fim,
+            UltimoDisparo = item.UltimoDisparo,
+            CriadoEm = item.CriadoEm,
+        }, null);
+    }
+
+    private async Task Salvar()
+    {
+        var (l, e) = Montar();
+        if (l is null) { erro = e; return; }
+        if (l.Titulo == "") { erro = "Dê um nome pro lembrete."; return; }
+
+        await GarantirPermissao();
+        Store.Save(l);
+        Notificador.Agendar(l);
+        Nav.NavigateTo("");
+    }
+
+    private async Task Testar()
+    {
+        var (l, e) = Montar();
+        if (l is null) { erro = e; return; }
+        if (l.Titulo == "") l.Titulo = "Lembrete";
+        if (!await GarantirPermissao()) return;
+        Notificador.Testar(l);
+        msg = "Notificação enviada. Puxe a barra de notificações pra ver.";
+        erro = null;
+    }
+
+    /// <summary>Pede a permissão de notificação se ainda não tiver. Avisa se continuar bloqueado.</summary>
+    private async Task<bool> GarantirPermissao()
+    {
+        if (Notificador.Status().Notificacoes) return true;
+        if (await Notificador.PedirPermissaoNotificacaoAsync()) return true;
+        erro = "As notificações do app estão bloqueadas. Libere em ⚙ Configurações.";
+        return false;
+    }
+
+    private void Excluir()
+    {
+        if (!confirmDelete) { confirmDelete = true; return; }
+        Notificador.Cancelar(item!.Id);
+        Store.Delete(item.Id);
+        Nav.NavigateTo("");
+    }
+}
